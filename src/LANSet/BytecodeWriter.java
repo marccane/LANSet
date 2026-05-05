@@ -63,37 +63,7 @@ class BytecodeWriter {
             code.add(CTypeToJVMTypeID.get(type));
         }
     }
-    
-    Vector<Long> generateReadCode(C_TYPE type, Long storeDir){
-        Vector<Long> code = new Vector<>();
-        code.add(Bytecode.INVOKESTATIC);
 
-        switch(type){
-            case CHAR_TYPE:
-                addLong(code, program.mGetChar);
-                code.add(program.ISTORE);
-                break;
-            case INT_TYPE:
-                addLong(code, program.mGetInt);
-                code.add(program.ISTORE);
-                break;
-            case FLOAT_TYPE:
-                addLong(code, program.mGetFloat);
-                code.add(program.FSTORE);
-                break;
-            case BOOL_TYPE:
-                addLong(code, program.mGetBoolean);
-                code.add(program.ISTORE);
-                break;
-            default:
-                //TODO semanticError = true;
-                System.err.println("INVALID BYTECODE TYPE");
-                break;
-        }
-        code.add(storeDir);
-
-        return code;
-    }
 
     Vector<Long> generateWriteCode(C_TYPE type){
         Vector<Long> code = new Vector<>();
