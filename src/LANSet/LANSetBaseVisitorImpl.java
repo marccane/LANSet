@@ -315,12 +315,125 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
 
     @Override
     public ReturnStruct visitAction_definition(LANSetParser.Action_definitionContext ctx) {
-        return visitChildren(ctx);
+        String name = ctx.TK_IDENTIFIER().getText();
+        int line = ctx.TK_IDENTIFIER().getSymbol().getLine();
+
+        Registre actionReg = TS.obtenir(name);
+        if (actionReg == null || actionReg.getSupertype() != C_SUPERTYPE.ACTION_SUPERTYPE) {
+            errorSemantic = true;
+            System.err.println("Semantic error at line " + line
+                    + ": action '" + name + "' is defined but not declared.");
+            return new ReturnStruct();
+        }
+
+        SymTable<Registre> savedTS = TS;
+        Long savedNVar = nVar;
+        TS = new SymTable<>(savedTS);
+        nVar = 0L;
+
+        List<Registre> params = actionReg.getParams();
+        if (params != null) {
+            for (Registre p : params) {
+                Registre localParam = new Registre(p.getText(), C_SUPERTYPE.VARIABLE_SUPERTYPE,
+                        p.getType(), p.getLine(), 0);
+                localParam.setEntsor(p.isEntsor());
+                if (p.getParent() != null) localParam.setParent(p.getParent());
+                localParam.setIndex(nVar++);
+                TS.inserir(p.getText(), localParam);
+            }
+        }
+
+        Vector<Long> funcCode = new Vector<>();
+
+        if (ctx.var_declaration_block() != null) {
+            ReturnStruct varRs = visit(ctx.var_declaration_block());
+            funcCode.addAll(varRs.code);
+        }
+
+        for (LANSetParser.SentenceContext s : ctx.sentence())
+            funcCode.addAll(visit(s).code);
+
+        funcCode.add(program.RETURN);
+
+        program.addFunctionCode(actionReg.getIndex(), mainStackSize, nVar, funcCode);
+
+        TS = savedTS;
+        nVar = savedNVar;
+        return new ReturnStruct();
     }
 
     @Override
     public ReturnStruct visitFunction_definition(LANSetParser.Function_definitionContext ctx) {
-        return visitChildren(ctx);
+        String name = ctx.TK_IDENTIFIER().getText();
+        int line = ctx.TK_IDENTIFIER().getSymbol().getLine();
+        C_TYPE declaredReturnType = C_TYPE.fromString(ctx.TK_BASETYPE().getText());
+
+        Registre funcReg = TS.obtenir(name);
+        if (funcReg == null || funcReg.getSupertype() != C_SUPERTYPE.FUNCTION_SUPERTYPE) {
+            errorSemantic = true;
+            System.err.println("Semantic error at line " + line
+                    + ": function '" + name + "' is defined but not declared.");
+            return new ReturnStruct();
+        }
+
+        if (funcReg.getType() != declaredReturnType) {
+            errorSemantic = true;
+            System.err.println("Semantic error at line " + line
+                    + ": function '" + name + "' declared with return type "
+                    + funcReg.getType() + " but defined with " + declaredReturnType);
+            return new ReturnStruct();
+        }
+
+        SymTable<Registre> savedTS = TS;
+        Long savedNVar = nVar;
+        TS = new SymTable<>(savedTS);
+        nVar = 0L;
+
+        List<Registre> params = funcReg.getParams();
+        if (params != null) {
+            for (Registre p : params) {
+                Registre localParam = new Registre(p.getText(), C_SUPERTYPE.VARIABLE_SUPERTYPE,
+                        p.getType(), p.getLine(), 0);
+                localParam.setEntsor(p.isEntsor());
+                if (p.getParent() != null) localParam.setParent(p.getParent());
+                localParam.setIndex(nVar++);
+                TS.inserir(p.getText(), localParam);
+            }
+        }
+
+        Vector<Long> funcCode = new Vector<>();
+
+        if (ctx.var_declaration_block() != null) {
+            ReturnStruct varRs = visit(ctx.var_declaration_block());
+            funcCode.addAll(varRs.code);
+        }
+
+        for (LANSetParser.SentenceContext s : ctx.sentence())
+            funcCode.addAll(visit(s).code);
+
+        ReturnStruct retRs = visit(ctx.expr());
+        funcCode.addAll(retRs.code);
+
+        C_TYPE exprType = ctx.expr().typ;
+        boolean needsPromotion = (declaredReturnType == C_TYPE.FLOAT_TYPE
+                && exprType == C_TYPE.INT_TYPE);
+
+        if (exprType != declaredReturnType && !needsPromotion) {
+            errorSemantic = true;
+            Companion.typeMismatchError(exprType, declaredReturnType, ctx.expr().line);
+        } else {
+            if (needsPromotion) funcCode.add(program.I2F);
+            if (declaredReturnType == C_TYPE.FLOAT_TYPE)
+                funcCode.add(program.FRETURN);
+            else
+                funcCode.add(program.IRETURN);
+        }
+
+        program.addFunctionCode(funcReg.getIndex(), mainStackSize, nVar, funcCode);
+
+        TS = savedTS;
+        nVar = savedNVar;
+        return new ReturnStruct();
     }
 
     @Override
