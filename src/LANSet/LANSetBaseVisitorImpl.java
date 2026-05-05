@@ -71,6 +71,11 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
                 Registre r = new Registre(ctx.id.getText(), C_SUPERTYPE.VECTOR_SUPERTYPE, bType, ctx.id.getLine(),
                         ctx.id.getCharPositionInLine());
                 r.setVecSize(Integer.parseInt(ctx.vector_definition().size.getText()));
+                if (ctx.vector_definition().KW_START() != null) {
+                    List<TerminalNode> ints = ctx.vector_definition().TK_INTEGER();
+                    if (ints.size() >= 2)
+                        r.setVecStart(Integer.parseInt(ints.get(1).getText()));
+                }
                 TS.inserir(ctx.id.getText(), r);
             }
             else {
@@ -1183,6 +1188,12 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
                 rs.code.add(program.ALOAD); //push arrayref into operand stack
                 rs.code.add(vecVarReg.getIndex());
                 rs.code.addAll(rsExpr.code); //push index of the array
+                int start = vecVarReg.getParent().getVecStart();
+                if (start != 0) { // subtract inici offset
+                    rs.code.add(program.BIPUSH);
+                    rs.code.add((long) start);
+                    rs.code.add(program.ISUB);
+                }
             }
         }
 

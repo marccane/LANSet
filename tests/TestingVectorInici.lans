@@ -1,0 +1,19 @@
+tipus
+    Arr5: vector enter mida 5 inici 1;
+ftipus
+
+programa TestingVectorInici
+variables
+    Arr5 v;
+    enter i;
+fvariables
+
+per i de 1 fins 5 fer
+    v[i] = i * i;
+fper
+
+per i de 1 fins 5 fer
+    escriureln(v[i]);
+fper
+
+fprograma

@@ -9,6 +9,7 @@ class Registre {
     private C_TYPE type;
     private Long index = Long.MAX_VALUE;
     private int vecSize = -1;
+    private int vecStart = 0;
     private Registre parent;
 
     private String text;
@@ -41,6 +42,9 @@ class Registre {
 
     int getVecSize() { return vecSize; }
     void setVecSize(int vecSize) { this.vecSize = vecSize; }
+
+    int getVecStart() { return vecStart; }
+    void setVecStart(int vecStart) { this.vecStart = vecStart; }
 
     Registre getParent() { return parent; }
     void setParent(Registre parent) { this.parent = parent; }
