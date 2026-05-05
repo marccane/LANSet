@@ -119,12 +119,63 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
 
     @Override
     public ReturnStruct visitAction_declaration(LANSetParser.Action_declarationContext ctx) {
-        return visitChildren(ctx);
+        String name = ctx.TK_IDENTIFIER().getText();
+        int line = ctx.TK_IDENTIFIER().getSymbol().getLine();
+
+        if (identifierInUse(name)) {
+            errorSemantic = true;
+            Companion.repeatedIdentifierError(name, line);
+            return new ReturnStruct();
+        }
+
+        Registre actionReg = new Registre(name, C_SUPERTYPE.ACTION_SUPERTYPE,
+                C_TYPE.INVALID_TYPE, line, 0);
+
+        List<ParamInfo> params = parseParams(ctx.formal_parameters());
+        for (ParamInfo p : params) {
+            Registre pr = new Registre(p.name, C_SUPERTYPE.VARIABLE_SUPERTYPE, p.type, p.line, 0);
+            pr.setEntsor(p.entsor);
+            if (p.isVector && p.typeReg != null) pr.setParent(p.typeReg);
+            actionReg.addParam(pr);
+        }
+
+        String descriptor = buildDescriptor(params, C_TYPE.INVALID_TYPE);
+        Long methodRef = program.addFunctionDef(name, descriptor);
+        actionReg.setIndex(methodRef);
+
+        TS.inserir(name, actionReg);
+        return new ReturnStruct();
     }
 
     @Override
     public ReturnStruct visitFunction_declaration(LANSetParser.Function_declarationContext ctx) {
-        return visitChildren(ctx);
+        String name = ctx.TK_IDENTIFIER().getText();
+        int line = ctx.TK_IDENTIFIER().getSymbol().getLine();
+        C_TYPE returnType = C_TYPE.fromString(ctx.TK_BASETYPE().getText());
+
+        if (identifierInUse(name)) {
+            errorSemantic = true;
+            Companion.repeatedIdentifierError(name, line);
+            return new ReturnStruct();
+        }
+
+        Registre funcReg = new Registre(name, C_SUPERTYPE.FUNCTION_SUPERTYPE,
+                returnType, line, 0);
+
+        List<ParamInfo> params = parseParams(ctx.formal_parameters());
+        for (ParamInfo p : params) {
+            Registre pr = new Registre(p.name, C_SUPERTYPE.VARIABLE_SUPERTYPE, p.type, p.line, 0);
+            pr.setEntsor(p.entsor);
+            if (p.isVector && p.typeReg != null) pr.setParent(p.typeReg);
+            funcReg.addParam(pr);
+        }
+
+        String descriptor = buildDescriptor(params, returnType);
+        Long methodRef = program.addFunctionDef(name, descriptor);
+        funcReg.setIndex(methodRef);
+
+        TS.inserir(name, funcReg);
+        return new ReturnStruct();
     }
 
     @Override
@@ -1212,5 +1263,139 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
 
     private boolean identifierInUseLocal(String id){
         return TS.existeixLocal(id);
+    }
+
+    // -------------------------------------------------------------------------
+    // PARAMETER / TYPE HELPERS
+    // -------------------------------------------------------------------------
+
+    private static class ParamInfo {
+        final String name;
+        final C_TYPE type;
+        final boolean entsor;
+        final boolean isVector;
+        final Registre typeReg;
+        final int line;
+
+        ParamInfo(String name, C_TYPE type, boolean entsor, int line) {
+            this.name = name;
+            this.type = type;
+            this.entsor = entsor;
+            this.isVector = false;
+            this.typeReg = null;
+            this.line = line;
+        }
+
+        ParamInfo(String name, C_TYPE elemType, boolean entsor, boolean isVector,
+                  Registre typeReg, int line) {
+            this.name = name;
+            this.type = elemType;
+            this.entsor = entsor;
+            this.isVector = isVector;
+            this.typeReg = typeReg;
+            this.line = line;
+        }
+    }
+
+    private static class TypeInfo {
+        final C_TYPE elemType;
+        final boolean isVector;
+        final boolean isTuple;
+        final Registre reg;
+
+        TypeInfo(C_TYPE elemType) {
+            this.elemType = elemType;
+            this.isVector = false;
+            this.isTuple = false;
+            this.reg = null;
+        }
+
+        TypeInfo(C_TYPE elemType, boolean isVector, boolean isTuple, Registre reg) {
+            this.elemType = elemType;
+            this.isVector = isVector;
+            this.isTuple = isTuple;
+            this.reg = reg;
+        }
+    }
+
+    private List<ParamInfo> parseParams(LANSetParser.Formal_parametersContext fparams) {
+        List<ParamInfo> result = new java.util.ArrayList<>();
+        if (fparams == null) return result;
+
+        boolean pendingEntsor = false;
+        TypeInfo pendingTypeInfo = null;
+
+        for (int ci = 0; ci < fparams.getChildCount(); ci++) {
+            ParseTree child = fparams.getChild(ci);
+            if (child instanceof TerminalNode) {
+                TerminalNode tn = (TerminalNode) child;
+                int tt = tn.getSymbol().getType();
+                if (tt == KW_INOUT) {
+                    pendingEntsor = true;
+                } else if (tt == KW_IN) {
+                    pendingEntsor = false;
+                } else if (tt == TK_COMMA) {
+                    pendingEntsor = false;
+                } else if (tt == TK_IDENTIFIER && pendingTypeInfo != null) {
+                    result.add(new ParamInfo(tn.getText(), pendingTypeInfo.elemType,
+                            pendingEntsor, pendingTypeInfo.isVector,
+                            pendingTypeInfo.reg, tn.getSymbol().getLine()));
+                    pendingTypeInfo = null;
+                    pendingEntsor = false;
+                }
+            } else if (child instanceof LANSetParser.TypeContext) {
+                LANSetParser.TypeContext typeCtx = (LANSetParser.TypeContext) child;
+                visit(typeCtx);
+                pendingTypeInfo = resolveTypeCtxFull(typeCtx);
+            }
+        }
+
+        return result;
+    }
+
+    private TypeInfo resolveTypeCtxFull(LANSetParser.TypeContext typeCtx) {
+        String typeName = typeCtx.typ.getText();
+        try {
+            C_TYPE t = C_TYPE.fromString(typeName);
+            if (Companion.isBasetype(t)) return new TypeInfo(t);
+        } catch (IllegalArgumentException ignored) {}
+
+        Registre typeReg = TS.obtenir(typeName);
+        if (typeReg == null) {
+            errorSemantic = true;
+            Companion.undefinedTypeError(typeName, typeCtx.line);
+            return new TypeInfo(C_TYPE.INVALID_TYPE);
+        }
+        if (typeReg.getSupertype() == C_SUPERTYPE.ALIAS_SUPERTYPE)
+            return new TypeInfo(typeReg.getType());
+        if (typeReg.getSupertype() == C_SUPERTYPE.VECTOR_SUPERTYPE)
+            return new TypeInfo(typeReg.getType(), true, false, typeReg);
+        if (typeReg.getSupertype() == C_SUPERTYPE.TUPLE_SUPERTYPE)
+            return new TypeInfo(C_TYPE.INVALID_TYPE, false, true, typeReg);
+
+        return new TypeInfo(C_TYPE.INVALID_TYPE);
+    }
+
+    private String buildDescriptor(List<ParamInfo> params, C_TYPE returnType) {
+        StringBuilder sb = new StringBuilder("(");
+        for (ParamInfo p : params) {
+            if (p.isVector)
+                sb.append(p.type == C_TYPE.FLOAT_TYPE ? "[F" : "[I");
+            else
+                sb.append(jvmTypeChar(p.type));
+        }
+        sb.append(")");
+        sb.append(returnType == C_TYPE.INVALID_TYPE ? "V" : jvmTypeChar(returnType));
+        return sb.toString();
+    }
+
+    private String jvmTypeChar(C_TYPE type) {
+        switch (type) {
+            case FLOAT_TYPE: return "F";
+            case BOOL_TYPE:
+            case CHAR_TYPE:
+            case INT_TYPE:   return "I";
+            default:         return "V";
+        }
     }
 }
