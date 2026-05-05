@@ -78,7 +78,31 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
             }
         }
         else if(ctx.tuple_definition() != null){
-            System.err.println("TODO: tuple definition");
+            if (!identifierInUse(ctx.id.getText())) {
+                Registre r = new Registre(ctx.id.getText(), C_SUPERTYPE.TUPLE_SUPERTYPE,
+                        C_TYPE.INVALID_TYPE, ctx.id.getLine(), ctx.id.getCharPositionInLine());
+                LANSetParser.Tuple_definitionContext tupDef = ctx.tuple_definition();
+                List<TerminalNode> types = tupDef.TK_BASETYPE();
+                List<TerminalNode> names = tupDef.TK_IDENTIFIER();
+                for (int i = 0; i < types.size(); i++) {
+                    C_TYPE fieldType = Companion.processBaseType(
+                            C_TYPE.fromString(types.get(i).getText()));
+                    if (fieldType == C_TYPE.INVALID_TYPE) {
+                        errorSemantic = true;
+                        System.err.println("Semantic error: invalid field type in tuple "
+                                + ctx.id.getText());
+                        break;
+                    }
+                    Registre fieldReg = new Registre(names.get(i).getText(),
+                            C_SUPERTYPE.VARIABLE_SUPERTYPE, fieldType,
+                            names.get(i).getSymbol().getLine(), 0);
+                    r.addField(fieldReg);
+                }
+                TS.inserir(ctx.id.getText(), r);
+            } else {
+                errorSemantic = true;
+                Companion.repeatedIdentifierError(ctx.id.getText(), ctx.id.getLine());
+            }
         }
         else {
             errorSemantic = true;
@@ -211,12 +235,20 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
                 rs.code.add(vecVariable.getIndex());
             }
             else if(typeReg.getSupertype() == C_SUPERTYPE.TUPLE_SUPERTYPE){
-                errorSemantic = true;
-                System.err.println("TODO: tuple variable detected");
-            }
-            else if(typeReg.getSupertype() == C_SUPERTYPE.VARIABLE_SUPERTYPE){ //we should handle vectors here
-                errorSemantic = true;
-                System.err.println("WIP");
+                List<Registre> fields = typeReg.getFields();
+                if (fields == null || fields.isEmpty()) {
+                    errorSemantic = true;
+                    System.err.println("Semantic error at line " + ctx.id.getLine()
+                            + ": tuple type " + ctx.type().getText() + " has no fields.");
+                } else {
+                    Registre tupleVar = new Registre(ctx.id.getText(),
+                            C_SUPERTYPE.VARIABLE_SUPERTYPE, C_TYPE.INVALID_TYPE,
+                            ctx.id.getLine(), ctx.id.getCharPositionInLine());
+                    tupleVar.setParent(typeReg);
+                    tupleVar.setIndex(nVar);
+                    nVar += fields.size();
+                    TS.inserir(ctx.id.getText(), tupleVar);
+                }
             }
             else{
                 errorSemantic = true;
@@ -267,11 +299,18 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
     @Override
     public ReturnStruct visitLvalueTupleAccess(LANSetParser.LvalueTupleAccessContext ctx){
         ReturnStruct rs = visit(ctx.tuple_access());
-        errorSemantic = true;
-        System.err.println("TODO: tuple as an lvalue");
-        ctx.storeInstruction = program.PUTFIELD;
-        //ctx.dir = ??
-        return rs;
+        ctx.typ = ctx.tuple_access().typ;
+        ctx.line = ctx.tuple_access().line;
+
+        if (rs.dir != null && ctx.typ != C_TYPE.INVALID_TYPE) {
+            ctx.dir = rs.dir;
+            ctx.storeInstruction = (ctx.typ == C_TYPE.FLOAT_TYPE)
+                    ? program.FSTORE : program.ISTORE;
+        } else if (!errorSemantic) {
+            errorSemantic = true;
+        }
+
+        return new ReturnStruct();
     }
 
     @Override
@@ -589,6 +628,15 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
         ReturnStruct rs = visit(ctx.tuple_access());
         ctx.typ = ctx.tuple_access().typ;
         ctx.line = ctx.tuple_access().line;
+        if (rs.dir != null && ctx.typ != C_TYPE.INVALID_TYPE) {
+            ReturnStruct loadRs = new ReturnStruct();
+            if (ctx.typ == C_TYPE.FLOAT_TYPE)
+                loadRs.code.add(program.FLOAD);
+            else
+                loadRs.code.add(program.ILOAD);
+            loadRs.code.add(rs.dir);
+            return loadRs;
+        }
         return rs;
     }
 
@@ -636,7 +684,50 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
 
     @Override
     public ReturnStruct visitTuple_access(LANSetParser.Tuple_accessContext ctx) {
-        return visitChildren(ctx);
+        ReturnStruct rs = new ReturnStruct();
+        String varName = ctx.TK_IDENTIFIER(0).getText();
+        String fieldName = ctx.TK_IDENTIFIER(1).getText();
+        ctx.line = ctx.TK_IDENTIFIER(0).getSymbol().getLine();
+        ctx.typ = C_TYPE.INVALID_TYPE;
+
+        Registre varReg = TS.obtenir(varName);
+        if (varReg == null) {
+            errorSemantic = true;
+            Companion.undefinedIdentifierError(varName, ctx.line);
+            return rs;
+        }
+
+        Registre tupleType = varReg.getParent();
+        if (tupleType == null || tupleType.getSupertype() != C_SUPERTYPE.TUPLE_SUPERTYPE) {
+            errorSemantic = true;
+            System.err.println("Semantic error at line " + ctx.line
+                    + ": '" + varName + "' is not a tuple variable.");
+            return rs;
+        }
+
+        List<Registre> fields = tupleType.getFields();
+        int fieldOffset = -1;
+        C_TYPE fieldType = C_TYPE.INVALID_TYPE;
+        for (int i = 0; i < fields.size(); i++) {
+            if (fields.get(i).getText().equals(fieldName)) {
+                fieldOffset = i;
+                fieldType = fields.get(i).getType();
+                break;
+            }
+        }
+
+        if (fieldOffset == -1) {
+            errorSemantic = true;
+            System.err.println("Semantic error at line "
+                    + ctx.TK_IDENTIFIER(1).getSymbol().getLine()
+                    + ": tuple type '" + tupleType.getText()
+                    + "' has no field '" + fieldName + "'.");
+            return rs;
+        }
+
+        ctx.typ = fieldType;
+        rs.dir = varReg.getIndex() + fieldOffset;
+        return rs;
     }
 
     @Override
