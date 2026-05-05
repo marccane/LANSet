@@ -135,7 +135,7 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
         for (ParamInfo p : params) {
             Registre pr = new Registre(p.name, C_SUPERTYPE.VARIABLE_SUPERTYPE, p.type, p.line, 0);
             pr.setEntsor(p.entsor);
-            if (p.isVector && p.typeReg != null) pr.setParent(p.typeReg);
+            if (p.typeReg != null) pr.setParent(p.typeReg);
             actionReg.addParam(pr);
         }
 
@@ -166,7 +166,7 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
         for (ParamInfo p : params) {
             Registre pr = new Registre(p.name, C_SUPERTYPE.VARIABLE_SUPERTYPE, p.type, p.line, 0);
             pr.setEntsor(p.entsor);
-            if (p.isVector && p.typeReg != null) pr.setParent(p.typeReg);
+            if (p.typeReg != null) pr.setParent(p.typeReg);
             funcReg.addParam(pr);
         }
 
@@ -338,7 +338,13 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
                         p.getType(), p.getLine(), 0);
                 localParam.setEntsor(p.isEntsor());
                 if (p.getParent() != null) localParam.setParent(p.getParent());
-                localParam.setIndex(nVar++);
+                if (p.getParent() != null
+                        && p.getParent().getSupertype() == C_SUPERTYPE.TUPLE_SUPERTYPE) {
+                    localParam.setIndex(nVar);
+                    nVar += p.getParent().getFieldCount();
+                } else {
+                    localParam.setIndex(nVar++);
+                }
                 TS.inserir(p.getText(), localParam);
             }
         }
@@ -396,7 +402,13 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
                         p.getType(), p.getLine(), 0);
                 localParam.setEntsor(p.isEntsor());
                 if (p.getParent() != null) localParam.setParent(p.getParent());
-                localParam.setIndex(nVar++);
+                if (p.getParent() != null
+                        && p.getParent().getSupertype() == C_SUPERTYPE.TUPLE_SUPERTYPE) {
+                    localParam.setIndex(nVar);
+                    nVar += p.getParent().getFieldCount();
+                } else {
+                    localParam.setIndex(nVar++);
+                }
                 TS.inserir(p.getText(), localParam);
             }
         }
@@ -716,6 +728,8 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
             C_TYPE paramType = paramReg.getType();
             boolean paramIsVector = (paramReg.getParent() != null
                     && paramReg.getParent().getSupertype() == C_SUPERTYPE.VECTOR_SUPERTYPE);
+            boolean paramIsTuple = (paramReg.getParent() != null
+                    && paramReg.getParent().getSupertype() == C_SUPERTYPE.TUPLE_SUPERTYPE);
 
             if (paramIsVector) {
                 String argVarName = extractSimpleIdentifier(args.get(i));
@@ -735,6 +749,38 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
                 }
                 rs.code.add(program.ALOAD);
                 rs.code.add(argReg.getIndex());
+            } else if (paramIsTuple) {
+                String argVarName = extractSimpleIdentifier(args.get(i));
+                if (argVarName == null) {
+                    errorSemantic = true;
+                    System.err.println("Semantic error at line " + line
+                            + ": tuple argument must be a simple variable.");
+                    return rs;
+                }
+                Registre argReg = TS.obtenir(argVarName);
+                if (argReg == null || argReg.getParent() == null
+                        || argReg.getParent().getSupertype() != C_SUPERTYPE.TUPLE_SUPERTYPE) {
+                    errorSemantic = true;
+                    System.err.println("Semantic error at line " + line
+                            + ": argument '" + argVarName + "' is not a tuple variable.");
+                    return rs;
+                }
+                if (!argReg.getParent().getText().equals(paramReg.getParent().getText())) {
+                    errorSemantic = true;
+                    System.err.println("Semantic error at line " + line
+                            + ": tuple type mismatch: expected '"
+                            + paramReg.getParent().getText() + "' but got '"
+                            + argReg.getParent().getText() + "'.");
+                    return rs;
+                }
+                List<Registre> fields = paramReg.getParent().getFields();
+                for (int fi = 0; fi < fields.size(); fi++) {
+                    if (fields.get(fi).getType() == C_TYPE.FLOAT_TYPE)
+                        rs.code.add(program.FLOAD);
+                    else
+                        rs.code.add(program.ILOAD);
+                    rs.code.add(argReg.getIndex() + fi);
+                }
             } else {
                 ReturnStruct argRs = visit(args.get(i));
                 C_TYPE argType = args.get(i).typ;
@@ -1612,10 +1658,17 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
     private String buildDescriptor(List<ParamInfo> params, C_TYPE returnType) {
         StringBuilder sb = new StringBuilder("(");
         for (ParamInfo p : params) {
-            if (p.isVector)
+            if (p.isVector) {
                 sb.append(p.type == C_TYPE.FLOAT_TYPE ? "[F" : "[I");
-            else
+            } else if (p.typeReg != null
+                    && p.typeReg.getSupertype() == C_SUPERTYPE.TUPLE_SUPERTYPE) {
+                List<Registre> fields = p.typeReg.getFields();
+                if (fields != null)
+                    for (Registre f : fields)
+                        sb.append(jvmTypeChar(f.getType()));
+            } else {
                 sb.append(jvmTypeChar(p.type));
+            }
         }
         sb.append(")");
         sb.append(returnType == C_TYPE.INVALID_TYPE ? "V" : jvmTypeChar(returnType));
