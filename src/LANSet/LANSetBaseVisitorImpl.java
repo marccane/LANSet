@@ -183,7 +183,7 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
     public ReturnStruct visitVar_declaration(LANSetParser.Var_declarationContext ctx) {
         ReturnStruct rs = visitChildren(ctx);
 
-        if(identifierInUse(ctx.id.getText())){
+        if(identifierInUseLocal(ctx.id.getText())){
             errorSemantic = true;
             Companion.repeatedIdentifierError(ctx.id.getText(), ctx.id.getLine());
         }
@@ -194,7 +194,10 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
                 Companion.undefinedTypeError(ctx.type().getText(), ctx.type().line);
             }
             else if(typeReg.getSupertype() == C_SUPERTYPE.ALIAS_SUPERTYPE){
-                //TODO review this (look for the documentation we wrote some years ago)
+                Registre v = new Registre(ctx.id.getText(), C_SUPERTYPE.VARIABLE_SUPERTYPE,
+                        typeReg.getType(), ctx.id.getLine(), ctx.id.getCharPositionInLine());
+                v.setIndex(nVar++);
+                TS.inserir(ctx.id.getText(), v);
             }
             else if(typeReg.getSupertype() == C_SUPERTYPE.VECTOR_SUPERTYPE){
                 Registre vecVariable = new Registre(ctx.id.getText(), C_SUPERTYPE.VARIABLE_SUPERTYPE,
@@ -557,15 +560,12 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
 
                     Long varDir = var.getIndex();
                     rs.code.add(varDir);
+                } else {
+                    errorSemantic = true;
+                    System.err.println("Semantic error at line " + ctx.id.getLine()
+                            + ": cannot use composite variable '" + ctx.id.getText()
+                            + "' directly. Access its fields instead.");
                 }
-                //TODO alias
-                /*else { //custom type (alias)
-                    Registre t = TS.obtenir(var.getType()); //existence validation is not needed.
-                    C_SUPERTYPE st = t.getSupertype();
-
-                    if(st == C_SUPERTYPE.ALIAS_SUPERTYPE) ctx.typ = t.getType();
-                    else ctx.typ = varType;
-                }*/
             }
             else if (var.getSupertype() == C_SUPERTYPE.CONSTANT_SUPERTYPE){
                 Long constDir = var.getIndex();
@@ -1117,5 +1117,9 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
 
     private boolean identifierInUse(String id){
         return TS.existeix(id);
+    }
+
+    private boolean identifierInUseLocal(String id){
+        return TS.existeixLocal(id);
     }
 }
