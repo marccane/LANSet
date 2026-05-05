@@ -1,0 +1,15 @@
+tipus
+    Punt: tupla enter x; enter y; ftupla;
+ftipus
+
+programa InteractiveReadTuple
+variables
+    Punt p;
+fvariables
+
+llegir(p.x);
+llegir(p.y);
+escriureln(p.x + p.y);
+escriureln(p.x * p.y);
+
+fprograma
