@@ -56,9 +56,16 @@ class BytecodeWriter {
             errorSemantic = true;
             System.err.println("Vector size must be a positive integer but was " + size);
         }
-        else {
+        else if (size <= 127) {
             code.add(program.BIPUSH);
-            code.add(Integer.toUnsignedLong(size));
+            code.add((long) size);
+            code.add(program.NEWARRAY);
+            code.add(CTypeToJVMTypeID.get(type));
+        } else {
+            // SIPUSH handles values up to 32767 (2-byte big-endian signed short)
+            code.add(program.SIPUSH);
+            code.add(program.nByte((long) size, 2));
+            code.add(program.nByte((long) size, 1));
             code.add(program.NEWARRAY);
             code.add(CTypeToJVMTypeID.get(type));
         }

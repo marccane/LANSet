@@ -64,7 +64,7 @@ variables
 	punt2D p2;
 	enter min;
 	enter max;
-	enter mitjana;
+	real mitjana;
 fvariables
 
 
