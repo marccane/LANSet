@@ -437,6 +437,21 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
     }
 
     @Override
+    public ReturnStruct visitSentence(LANSetParser.SentenceContext ctx) {
+        ReturnStruct rs = visitChildren(ctx);
+        if (ctx.function_call() != null) {
+            String fname = ctx.function_call().TK_IDENTIFIER().getText();
+            Registre funcReg = TS.obtenir(fname);
+            if (funcReg != null
+                    && funcReg.getSupertype() == C_SUPERTYPE.FUNCTION_SUPERTYPE
+                    && funcReg.getType() != C_TYPE.INVALID_TYPE) {
+                rs.code.add(program.POP);
+            }
+        }
+        return rs;
+    }
+
+    @Override
     public ReturnStruct visitAssignment(LANSetParser.AssignmentContext ctx) {
         ReturnStruct rsLval = visit(ctx.lval);
         ReturnStruct rsExpr = visit(ctx.e);
@@ -659,7 +674,112 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
 
     @Override
     public ReturnStruct visitFunction_call(LANSetParser.Function_callContext ctx) {
-        return visitChildren(ctx);
+        String name = ctx.TK_IDENTIFIER().getText();
+        int line = ctx.TK_IDENTIFIER().getSymbol().getLine();
+
+        ctx.line = line;
+        ctx.typ = C_TYPE.INVALID_TYPE;
+
+        Registre funcReg = TS.obtenir(name);
+
+        if (funcReg == null) {
+            errorSemantic = true;
+            Companion.undefinedIdentifierError(name, line);
+            return new ReturnStruct();
+        }
+
+        if (funcReg.getSupertype() != C_SUPERTYPE.FUNCTION_SUPERTYPE
+                && funcReg.getSupertype() != C_SUPERTYPE.ACTION_SUPERTYPE) {
+            errorSemantic = true;
+            System.err.println("Semantic error at line " + line + ": '"
+                    + name + "' is not a function or action.");
+            return new ReturnStruct();
+        }
+
+        ctx.typ = funcReg.getType();
+
+        List<Registre> params = funcReg.getParams();
+        List<LANSetParser.ExprContext> args = ctx.expr();
+
+        int expectedCount = (params == null) ? 0 : params.size();
+        if (expectedCount != args.size()) {
+            errorSemantic = true;
+            System.err.println("Semantic error at line " + line + ": '" + name
+                    + "' expects " + expectedCount + " argument(s) but got " + args.size());
+            return new ReturnStruct();
+        }
+
+        ReturnStruct rs = new ReturnStruct();
+
+        for (int i = 0; i < args.size(); i++) {
+            Registre paramReg = params.get(i);
+            C_TYPE paramType = paramReg.getType();
+            boolean paramIsVector = (paramReg.getParent() != null
+                    && paramReg.getParent().getSupertype() == C_SUPERTYPE.VECTOR_SUPERTYPE);
+
+            if (paramIsVector) {
+                String argVarName = extractSimpleIdentifier(args.get(i));
+                if (argVarName == null) {
+                    errorSemantic = true;
+                    System.err.println("Semantic error at line " + line
+                            + ": vector argument must be a simple variable.");
+                    return rs;
+                }
+                Registre argReg = TS.obtenir(argVarName);
+                if (argReg == null || argReg.getParent() == null
+                        || argReg.getParent().getSupertype() != C_SUPERTYPE.VECTOR_SUPERTYPE) {
+                    errorSemantic = true;
+                    System.err.println("Semantic error at line " + line
+                            + ": argument '" + argVarName + "' is not a vector variable.");
+                    return rs;
+                }
+                rs.code.add(program.ALOAD);
+                rs.code.add(argReg.getIndex());
+            } else {
+                ReturnStruct argRs = visit(args.get(i));
+                C_TYPE argType = args.get(i).typ;
+                boolean promote = (paramType == C_TYPE.FLOAT_TYPE && argType == C_TYPE.INT_TYPE);
+
+                if (argType != paramType && !promote) {
+                    errorSemantic = true;
+                    Companion.typeMismatchError(argType, paramType, args.get(i).line);
+                    return rs;
+                }
+
+                rs.code.addAll(argRs.code);
+                if (promote) rs.code.add(program.I2F);
+            }
+        }
+
+        rs.code.add(program.INVOKESTATIC);
+        bytecodeWriter.addLong(rs.code, funcReg.getIndex());
+
+        return rs;
+    }
+
+    /** Extract the identifier name from a simple expr like "x" or "arr", or null if not simple. */
+    private String extractSimpleIdentifier(LANSetParser.ExprContext expr) {
+        try {
+            LANSetParser.SubexprContext sub = expr.subexpr();
+            if (sub == null) return null;
+            if (!sub.logic_operators().isEmpty()) return null;
+            LANSetParser.Term1Context t1 = sub.term1(0);
+            if (t1.equality_operator() != null) return null;
+            LANSetParser.Term2Context t2 = t1.leftTerm;
+            if (!t2.addition_operators().isEmpty()) return null;
+            LANSetParser.Term3Context t3 = t2.term3(0);
+            if (!t3.multiplication_operators().isEmpty()) return null;
+            LANSetParser.Term4Context t4 = t3.term4(0);
+            if (t4.negation_operators() != null) return null;
+            LANSetParser.Term5Context t5 = t4.term5();
+            if (t5.direct_evaluation_expr() == null) return null;
+            if (!(t5.direct_evaluation_expr() instanceof LANSetParser.DirectEvaluationIdContext))
+                return null;
+            return ((LANSetParser.DirectEvaluationIdContext) t5.direct_evaluation_expr())
+                    .id.getText();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @Override
