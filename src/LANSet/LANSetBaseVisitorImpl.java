@@ -28,6 +28,7 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
         ReturnStruct rs = visitChildren(ctx); //are we processing more than we should in here? should all the code from the start rule be added to the same vector?
 
         System.out.println("----------------");
+        errorSemantic = errorSemantic || bytecodeWriter.errorSemantic;
         if (!errorSemantic)
         {
             rs.code.add(program.RETURN);

@@ -11,7 +11,8 @@ import static LANSet.LANSetLexer.*;
 
 //TODO This class should become fully static at some point
 class BytecodeWriter {
-    
+
+    boolean errorSemantic = false;
     private Bytecode program;
 
     BytecodeWriter(Bytecode program){
@@ -52,7 +53,7 @@ class BytecodeWriter {
 
     void initVector(Vector<Long> code, C_TYPE type, int size){
         if(size <= 0){
-            //TODO errorSemantic = true;
+            errorSemantic = true;
             System.err.println("Vector size must be a positive integer but was " + size);
         }
         else {
@@ -115,7 +116,7 @@ class BytecodeWriter {
                 addLong(code, program.mPutString);
                 break;
             default:
-                //TODO semanticError = true;
+                errorSemantic = true;
                 System.err.println("INVALID BYTECODE TYPE");
                 break;
         }
