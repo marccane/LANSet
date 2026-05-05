@@ -1,0 +1,39 @@
+funcio factorial(enter n) retorna enter;
+funcio fibonacci(enter n) retorna enter;
+funcio suma_digits(enter n) retorna enter;
+
+programa TestingRecursion
+variables
+    enter i;
+fvariables
+
+per i de 0 fins 10 fer
+    escriureln(factorial(i));
+fper
+
+escriureln();
+
+per i de 0 fins 10 fer
+    escriureln(fibonacci(i));
+fper
+
+escriureln();
+
+escriureln(suma_digits(0));
+escriureln(suma_digits(7));
+escriureln(suma_digits(123));
+escriureln(suma_digits(99999));
+
+fprograma
+
+funcio factorial(enter n) retorna enter
+    retorna n > 1 ? n * factorial(n - 1) : 1;
+ffuncio
+
+funcio fibonacci(enter n) retorna enter
+    retorna n > 1 ? fibonacci(n - 1) + fibonacci(n - 2) : n;
+ffuncio
+
+funcio suma_digits(enter n) retorna enter
+    retorna n < 10 ? n : (n % 10) + suma_digits(n \ 10);
+ffuncio

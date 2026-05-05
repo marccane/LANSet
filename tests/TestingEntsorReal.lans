@@ -1,0 +1,50 @@
+accio swap_reals(entsor real a, entsor real b);
+accio suma_resta(ent real a, ent real b, entsor real s, entsor real r);
+accio escala(ent real factor, entsor real x, entsor real y);
+
+programa TestingEntsorReal
+variables
+    real p;
+    real q;
+    real s;
+    real r;
+fvariables
+
+p = 3.5;
+q = 1.5;
+swap_reals(p, q);
+escriureln(p);
+escriureln(q);
+
+p = 7.25;
+q = 2.75;
+suma_resta(p, q, s, r);
+escriureln(s);
+escriureln(r);
+
+p = 2.0;
+q = 3.0;
+escala(4.0, p, q);
+escriureln(p);
+escriureln(q);
+
+fprograma
+
+accio swap_reals(entsor real a, entsor real b)
+variables
+    real tmp;
+fvariables
+    tmp = a;
+    a = b;
+    b = tmp;
+faccio
+
+accio suma_resta(ent real a, ent real b, entsor real s, entsor real r)
+    s = a + b;
+    r = a - b;
+faccio
+
+accio escala(ent real factor, entsor real x, entsor real y)
+    x = x * factor;
+    y = y * factor;
+faccio

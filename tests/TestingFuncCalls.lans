@@ -1,0 +1,65 @@
+funcio quadrat(enter n) retorna enter;
+funcio suma_quadrats(enter a, enter b) retorna enter;
+funcio maxim(enter a, enter b) retorna enter;
+funcio minim(enter a, enter b) retorna enter;
+funcio clamp(enter val, enter lo, enter hi) retorna enter;
+funcio abs_enter(enter n) retorna enter;
+
+programa TestingFuncCalls
+variables
+    enter x;
+    enter y;
+fvariables
+
+escriureln(quadrat(5));
+escriureln(quadrat(0));
+escriureln(quadrat(~3));
+
+escriureln(suma_quadrats(3, 4));
+escriureln(suma_quadrats(0, 7));
+
+escriureln(maxim(3, 7));
+escriureln(maxim(7, 3));
+escriureln(maxim(5, 5));
+
+escriureln(minim(3, 7));
+escriureln(minim(7, 3));
+
+escriureln(clamp(5, 1, 10));
+escriureln(clamp(0, 1, 10));
+escriureln(clamp(15, 1, 10));
+
+escriureln(abs_enter(~42));
+escriureln(abs_enter(42));
+escriureln(abs_enter(0));
+
+x = 6;
+y = 8;
+escriureln(suma_quadrats(x, y));
+escriureln(maxim(quadrat(x), quadrat(y)));
+
+fprograma
+
+funcio quadrat(enter n) retorna enter
+    retorna n * n;
+ffuncio
+
+funcio suma_quadrats(enter a, enter b) retorna enter
+    retorna quadrat(a) + quadrat(b);
+ffuncio
+
+funcio maxim(enter a, enter b) retorna enter
+    retorna a > b ? a : b;
+ffuncio
+
+funcio minim(enter a, enter b) retorna enter
+    retorna a < b ? a : b;
+ffuncio
+
+funcio clamp(enter val, enter lo, enter hi) retorna enter
+    retorna maxim(minim(val, hi), lo);
+ffuncio
+
+funcio abs_enter(enter n) retorna enter
+    retorna n < 0 ? ~n : n;
+ffuncio

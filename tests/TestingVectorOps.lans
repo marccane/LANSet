@@ -1,0 +1,84 @@
+tipus
+    IntArr10: vector enter mida 10;
+ftipus
+
+funcio suma_vector(IntArr10 v, enter n) retorna enter;
+funcio maxim_vector(IntArr10 v, enter n) retorna enter;
+accio omple_quadrats(IntArr10 v, enter n);
+accio inverteix(IntArr10 v, enter n);
+
+constants
+    enter LEN = 10;
+fconstants
+
+programa TestingVectorOps
+variables
+    IntArr10 v;
+    enter i;
+    enter n;
+fvariables
+
+n = LEN;
+omple_quadrats(v, n);
+
+per i de 0 fins n - 1 fer
+    escriureln(v[i]);
+fper
+
+escriureln(suma_vector(v, n));
+escriureln(maxim_vector(v, n));
+
+inverteix(v, n);
+
+per i de 0 fins n - 1 fer
+    escriureln(v[i]);
+fper
+
+fprograma
+
+accio omple_quadrats(IntArr10 v, enter n)
+variables
+    enter i;
+fvariables
+    per i de 0 fins n - 1 fer
+        v[i] = (i + 1) * (i + 1);
+    fper
+faccio
+
+funcio suma_vector(IntArr10 v, enter n) retorna enter
+variables
+    enter i;
+    enter acc;
+fvariables
+    acc = 0;
+    per i de 0 fins n - 1 fer
+        acc = acc + v[i];
+    fper
+    retorna acc;
+ffuncio
+
+funcio maxim_vector(IntArr10 v, enter n) retorna enter
+variables
+    enter i;
+    enter m;
+fvariables
+    m = v[0];
+    per i de 1 fins n - 1 fer
+        si v[i] > m llavors
+            m = v[i];
+        fsi
+    fper
+    retorna m;
+ffuncio
+
+accio inverteix(IntArr10 v, enter n)
+variables
+    enter i;
+    enter tmp;
+fvariables
+    per i de 0 fins (n \ 2) - 1 fer
+        tmp = v[i];
+        v[i] = v[n - 1 - i];
+        v[n - 1 - i] = tmp;
+    fper
+faccio

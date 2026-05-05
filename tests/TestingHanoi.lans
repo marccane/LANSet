@@ -1,0 +1,21 @@
+accio hanoi(enter n, car origen, car desti, car aux);
+
+programa TestingHanoi
+
+hanoi(1, 'A', 'C', 'B');
+escriureln();
+hanoi(2, 'A', 'C', 'B');
+escriureln();
+hanoi(3, 'A', 'C', 'B');
+
+fprograma
+
+accio hanoi(enter n, car origen, car desti, car aux)
+    si n == 1 llavors
+        escriureln(origen, desti);
+    altrament
+        hanoi(n - 1, origen, aux, desti);
+        escriureln(origen, desti);
+        hanoi(n - 1, aux, desti, origen);
+    fsi
+faccio
