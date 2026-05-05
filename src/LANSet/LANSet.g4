@@ -236,7 +236,7 @@ function_call returns [C_TYPE typ, int line]
     : TK_IDENTIFIER TK_LPAR (expr (TK_COMMA expr)*)? TK_RPAR ;
 
 read_operation
-    : KW_INPUT TK_LPAR id=TK_IDENTIFIER TK_RPAR ; //TODO lval instead of identifier
+    : KW_INPUT TK_LPAR lv=lvalue TK_RPAR ;
 
 write_operation
     : KW_OUTPUT TK_LPAR

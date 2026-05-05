@@ -907,39 +907,31 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
 
     @Override
     public ReturnStruct visitRead_operation(LANSetParser.Read_operationContext ctx) {
-        ReturnStruct rs = new ReturnStruct();
-        Registre var = TS.obtenir(ctx.id.getText());
+        ReturnStruct rs = visit(ctx.lv); // setup code: may push arrayref+index for arrays/entsor
 
-        if(var == null) {
+        C_TYPE typ = ctx.lv.typ;
+
+        if (typ == C_TYPE.INVALID_TYPE)
+            return rs; // error already reported by lvalue visitor
+
+        if (Companion.processBaseType(typ) == C_TYPE.INVALID_TYPE) {
             errorSemantic = true;
-            Companion.undefinedIdentifierError(ctx.id.getText(), ctx.id.getLine());
+            Companion.nonBasetypeReadingError("*lvalue*", typ, ctx.lv.line);
+            return rs;
         }
-        else if(var.getSupertype() != C_SUPERTYPE.VARIABLE_SUPERTYPE) {
-            errorSemantic = true;
-            Companion.identifierIsNotAVariableError(ctx.id.getText(), ctx.id.getLine());
+
+        rs.code.add(program.INVOKESTATIC);
+        switch (typ) {
+            case CHAR_TYPE:  bytecodeWriter.addLong(rs.code, program.mGetChar);    break;
+            case INT_TYPE:   bytecodeWriter.addLong(rs.code, program.mGetInt);     break;
+            case FLOAT_TYPE: bytecodeWriter.addLong(rs.code, program.mGetFloat);   break;
+            case BOOL_TYPE:  bytecodeWriter.addLong(rs.code, program.mGetBoolean); break;
+            default: break;
         }
-        else if(Companion.processBaseType(var.getType()) == C_TYPE.INVALID_TYPE){ //is not a basetype
-            errorSemantic = true;
-            Companion.nonBasetypeReadingError(ctx.id.getText(), var.getType(), ctx.id.getLine());
-        }
-        else if (var.isEntsor()) {
-            // entsor param: ALOAD slot; ICONST_0; INVOKESTATIC getXxx; IASTORE/FASTORE
-            rs.code.add(program.ALOAD);
-            rs.code.add(var.getIndex());
-            rs.code.add(program.ICONST_0);
-            rs.code.add(program.INVOKESTATIC);
-            switch (var.getType()) {
-                case CHAR_TYPE:  bytecodeWriter.addLong(rs.code, program.mGetChar);  break;
-                case INT_TYPE:   bytecodeWriter.addLong(rs.code, program.mGetInt);   break;
-                case FLOAT_TYPE: bytecodeWriter.addLong(rs.code, program.mGetFloat); break;
-                case BOOL_TYPE:  bytecodeWriter.addLong(rs.code, program.mGetBoolean); break;
-                default: break;
-            }
-            rs.code.add(var.getType() == C_TYPE.FLOAT_TYPE ? program.FASTORE : program.IASTORE);
-        }
-        else{ // no error, codegen
-            rs.code.addAll(bytecodeWriter.generateReadCode(var.getType(), var.getIndex()));
-        }
+
+        rs.code.add(ctx.lv.storeInstruction);
+        if (ctx.lv.dir != null)
+            rs.code.add(ctx.lv.dir);
 
         return rs;
     }

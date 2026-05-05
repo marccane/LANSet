@@ -1,0 +1,21 @@
+tipus
+    IntArr5: vector enter mida 5;
+ftipus
+
+programa InteractiveReadLval
+variables
+    IntArr5 v;
+    enter i;
+    enter n;
+fvariables
+
+n = 5;
+per i de 0 fins n - 1 fer
+    llegir(v[i]);
+fper
+
+per i de 0 fins n - 1 fer
+    escriureln(v[i]);
+fper
+
+fprograma
