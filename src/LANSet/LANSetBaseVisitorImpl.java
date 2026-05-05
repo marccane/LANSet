@@ -271,8 +271,10 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
             else if(typeReg.getSupertype() == C_SUPERTYPE.ALIAS_SUPERTYPE){
                 Registre v = new Registre(ctx.id.getText(), C_SUPERTYPE.VARIABLE_SUPERTYPE,
                         typeReg.getType(), ctx.id.getLine(), ctx.id.getCharPositionInLine());
-                v.setIndex(nVar++);
+                long slot = nVar++;
+                v.setIndex(slot);
                 TS.inserir(ctx.id.getText(), v);
+                emitZeroInit(rs.code, v.getType(), slot);
             }
             else if(typeReg.getSupertype() == C_SUPERTYPE.VECTOR_SUPERTYPE){
                 Registre vecVariable = new Registre(ctx.id.getText(), C_SUPERTYPE.VARIABLE_SUPERTYPE,
@@ -297,7 +299,8 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
                             ctx.id.getLine(), ctx.id.getCharPositionInLine());
                     tupleVar.setParent(typeReg);
                     tupleVar.setIndex(nVar);
-                    nVar += fields.size();
+                    for (Registre f : fields)
+                        emitZeroInit(rs.code, f.getType(), nVar++);
                     TS.inserir(ctx.id.getText(), tupleVar);
                 }
             }
@@ -308,7 +311,9 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
         }
         else {
             registerBasetypeVariable(C_TYPE.fromString(ctx.type().getText()), ctx.id);
-            TS.obtenir(ctx.id.getText()).setIndex(nVar++);
+            long slot = nVar++;
+            TS.obtenir(ctx.id.getText()).setIndex(slot);
+            emitZeroInit(rs.code, C_TYPE.fromString(ctx.type().getText()), slot);
         }
         return rs;
     }
@@ -522,25 +527,35 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
     public ReturnStruct visitLvalueId(LANSetParser.LvalueIdContext ctx){
 
         Registre reg = TS.obtenir(ctx.id.getText());
-        ctx.dir = reg == null ? -1L : reg.getIndex();
         ctx.typ = reg == null ? C_TYPE.INVALID_TYPE : reg.getType();
+        ctx.line = ctx.id.getLine();
 
         if(reg == null){
+            ctx.dir = -1L;
             errorSemantic = true;
             Companion.undefinedIdentifierError(ctx.id.getText(), ctx.id.getLine());
+            return new ReturnStruct();
         }
-        else if(reg.getSupertype() != C_SUPERTYPE.VARIABLE_SUPERTYPE){
+        if(reg.getSupertype() != C_SUPERTYPE.VARIABLE_SUPERTYPE){
+            ctx.dir = -1L;
             errorSemantic = true;
-            Companion.identifierIsNotAVariableError(ctx.id.getText(), ctx.id.getLine()); //no es el mes adient perque pot ser tuple o vector...
-        }
-        else{
-            if(ctx.typ == C_TYPE.FLOAT_TYPE)
-                ctx.storeInstruction = program.FSTORE;
-            else
-                ctx.storeInstruction = program.ISTORE;
+            Companion.identifierIsNotAVariableError(ctx.id.getText(), ctx.id.getLine());
+            return new ReturnStruct();
         }
 
-        ctx.line = ctx.id.getLine();
+        if (reg.isEntsor()) {
+            // entsor param lives in a single-element array; route the store through IASTORE/FASTORE
+            ReturnStruct rs = new ReturnStruct();
+            rs.code.add(program.ALOAD);
+            rs.code.add(reg.getIndex());
+            rs.code.add(program.ICONST_0);
+            ctx.storeInstruction = (ctx.typ == C_TYPE.FLOAT_TYPE) ? program.FASTORE : program.IASTORE;
+            ctx.dir = null;
+            return rs;
+        }
+
+        ctx.dir = reg.getIndex();
+        ctx.storeInstruction = (ctx.typ == C_TYPE.FLOAT_TYPE) ? program.FSTORE : program.ISTORE;
         return new ReturnStruct();
     }
 
@@ -722,6 +737,7 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
         }
 
         ReturnStruct rs = new ReturnStruct();
+        Vector<Long> writeBackCode = new Vector<>();
 
         for (int i = 0; i < args.size(); i++) {
             Registre paramReg = params.get(i);
@@ -731,7 +747,67 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
             boolean paramIsTuple = (paramReg.getParent() != null
                     && paramReg.getParent().getSupertype() == C_SUPERTYPE.TUPLE_SUPERTYPE);
 
-            if (paramIsVector) {
+            if (paramReg.isEntsor()) {
+                String argVarName = extractSimpleIdentifier(args.get(i));
+                if (argVarName == null) {
+                    errorSemantic = true;
+                    System.err.println("Semantic error at line " + line
+                            + ": entsor argument must be a simple variable.");
+                    return rs;
+                }
+                Registre argReg = TS.obtenir(argVarName);
+                if (argReg == null || argReg.getSupertype() != C_SUPERTYPE.VARIABLE_SUPERTYPE
+                        || !Companion.isBasetype(argReg.getType())) {
+                    errorSemantic = true;
+                    System.err.println("Semantic error at line " + line
+                            + ": entsor argument '" + argVarName + "' must be a scalar variable.");
+                    return rs;
+                }
+                if (argReg.getType() != paramType) {
+                    errorSemantic = true;
+                    Companion.typeMismatchError(argReg.getType(), paramType, args.get(i).line);
+                    return rs;
+                }
+                boolean isFloat = (paramType == C_TYPE.FLOAT_TYPE);
+                long tempSlot = nVar++;
+                // Create single-element array and initialise with current arg value
+                rs.code.add(program.ICONST_1);
+                rs.code.add(program.NEWARRAY);
+                rs.code.add(isFloat ? 6L : 10L);   // T_FLOAT=6, T_INT=10
+                rs.code.add(program.ASTORE);
+                rs.code.add(tempSlot);
+                rs.code.add(program.ALOAD);
+                rs.code.add(tempSlot);
+                rs.code.add(program.ICONST_0);
+                if (argReg.isEntsor()) {
+                    // Arg is itself an entsor param: load from its array
+                    rs.code.add(program.ALOAD);
+                    rs.code.add(argReg.getIndex());
+                    rs.code.add(program.ICONST_0);
+                    rs.code.add(isFloat ? program.FALOAD : program.IALOAD);
+                } else {
+                    rs.code.add(isFloat ? program.FLOAD : program.ILOAD);
+                    rs.code.add(argReg.getIndex());
+                }
+                rs.code.add(isFloat ? program.FASTORE : program.IASTORE);
+                rs.code.add(program.ALOAD);
+                rs.code.add(tempSlot);
+                // Write-back after the call
+                writeBackCode.add(program.ALOAD);
+                writeBackCode.add(tempSlot);
+                writeBackCode.add(program.ICONST_0);
+                writeBackCode.add(isFloat ? program.FALOAD : program.IALOAD);
+                if (argReg.isEntsor()) {
+                    writeBackCode.add(program.ALOAD);
+                    writeBackCode.add(argReg.getIndex());
+                    writeBackCode.add(program.ICONST_0);
+                    writeBackCode.add(program.SWAP);
+                    writeBackCode.add(isFloat ? program.FASTORE : program.IASTORE);
+                } else {
+                    writeBackCode.add(isFloat ? program.FSTORE : program.ISTORE);
+                    writeBackCode.add(argReg.getIndex());
+                }
+            } else if (paramIsVector) {
                 String argVarName = extractSimpleIdentifier(args.get(i));
                 if (argVarName == null) {
                     errorSemantic = true;
@@ -799,6 +875,7 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
 
         rs.code.add(program.INVOKESTATIC);
         bytecodeWriter.addLong(rs.code, funcReg.getIndex());
+        rs.code.addAll(writeBackCode);
 
         return rs;
     }
@@ -844,6 +921,21 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
         else if(Companion.processBaseType(var.getType()) == C_TYPE.INVALID_TYPE){ //is not a basetype
             errorSemantic = true;
             Companion.nonBasetypeReadingError(ctx.id.getText(), var.getType(), ctx.id.getLine());
+        }
+        else if (var.isEntsor()) {
+            // entsor param: ALOAD slot; ICONST_0; INVOKESTATIC getXxx; IASTORE/FASTORE
+            rs.code.add(program.ALOAD);
+            rs.code.add(var.getIndex());
+            rs.code.add(program.ICONST_0);
+            rs.code.add(program.INVOKESTATIC);
+            switch (var.getType()) {
+                case CHAR_TYPE:  bytecodeWriter.addLong(rs.code, program.mGetChar);  break;
+                case INT_TYPE:   bytecodeWriter.addLong(rs.code, program.mGetInt);   break;
+                case FLOAT_TYPE: bytecodeWriter.addLong(rs.code, program.mGetFloat); break;
+                case BOOL_TYPE:  bytecodeWriter.addLong(rs.code, program.mGetBoolean); break;
+                default: break;
+            }
+            rs.code.add(var.getType() == C_TYPE.FLOAT_TYPE ? program.FASTORE : program.IASTORE);
         }
         else{ // no error, codegen
             rs.code.addAll(bytecodeWriter.generateReadCode(var.getType(), var.getIndex()));
@@ -922,13 +1014,18 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
             if(var.getSupertype() == C_SUPERTYPE.VARIABLE_SUPERTYPE){
                 C_TYPE varType = var.getType();
                 if(Companion.isBasetype(varType)){
-                    if(varType == C_TYPE.FLOAT_TYPE)
+                    if (var.isEntsor()) {
+                        rs.code.add(program.ALOAD);
+                        rs.code.add(var.getIndex());
+                        rs.code.add(program.ICONST_0);
+                        rs.code.add(varType == C_TYPE.FLOAT_TYPE ? program.FALOAD : program.IALOAD);
+                    } else if(varType == C_TYPE.FLOAT_TYPE) {
                         rs.code.add(program.FLOAD);
-                    else
+                        rs.code.add(var.getIndex());
+                    } else {
                         rs.code.add(program.ILOAD);
-
-                    Long varDir = var.getIndex();
-                    rs.code.add(varDir);
+                        rs.code.add(var.getIndex());
+                    }
                 } else {
                     errorSemantic = true;
                     System.err.println("Semantic error at line " + ctx.id.getLine()
@@ -1666,6 +1763,8 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
                 if (fields != null)
                     for (Registre f : fields)
                         sb.append(jvmTypeChar(f.getType()));
+            } else if (p.entsor) {
+                sb.append(p.type == C_TYPE.FLOAT_TYPE ? "[F" : "[I");
             } else {
                 sb.append(jvmTypeChar(p.type));
             }
@@ -1673,6 +1772,17 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
         sb.append(")");
         sb.append(returnType == C_TYPE.INVALID_TYPE ? "V" : jvmTypeChar(returnType));
         return sb.toString();
+    }
+
+    private void emitZeroInit(Vector<Long> code, C_TYPE type, long slot) {
+        if (type == C_TYPE.FLOAT_TYPE) {
+            code.add(program.FCONST_0);
+            code.add(program.FSTORE);
+        } else {
+            code.add(program.ICONST_0);
+            code.add(program.ISTORE);
+        }
+        code.add(slot);
     }
 
     private String jvmTypeChar(C_TYPE type) {

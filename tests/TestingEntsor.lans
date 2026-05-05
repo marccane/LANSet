@@ -1,0 +1,50 @@
+accio swap_enters(entsor enter a, entsor enter b);
+accio incrementa(entsor enter x, ent enter delta);
+accio min_max(ent enter a, ent enter b, entsor enter min, entsor enter max);
+
+programa TestingEntsor
+variables
+    enter x;
+    enter y;
+    enter mn;
+    enter mx;
+fvariables
+
+x = 10;
+y = 25;
+swap_enters(x, y);
+escriureln(x, y);
+
+x = 3;
+incrementa(x, 7);
+escriureln(x);
+
+x = 42;
+y = 17;
+min_max(x, y, mn, mx);
+escriureln(mn, mx);
+
+fprograma
+
+accio swap_enters(entsor enter a, entsor enter b)
+variables
+    enter tmp;
+fvariables
+    tmp = a;
+    a = b;
+    b = tmp;
+faccio
+
+accio incrementa(entsor enter x, ent enter delta)
+    x = x + delta;
+faccio
+
+accio min_max(ent enter a, ent enter b, entsor enter min, entsor enter max)
+    si a < b llavors
+        min = a;
+        max = b;
+    altrament
+        min = b;
+        max = a;
+    fsi
+faccio
