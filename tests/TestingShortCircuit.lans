@@ -1,0 +1,49 @@
+funcio safe_div(enter a, enter b) retorna enter;
+funcio always_true() retorna boolea;
+funcio always_false() retorna boolea;
+
+programa TestingShortCircuit
+variables
+    boolea t;
+    boolea f;
+    enter x;
+fvariables
+
+t = cert;
+f = fals;
+
+escriureln(cert & cert);
+escriureln(cert & fals);
+escriureln(fals & cert);
+escriureln(fals & fals);
+
+escriureln(cert | cert);
+escriureln(cert | fals);
+escriureln(fals | cert);
+escriureln(fals | fals);
+
+escriureln(t & t & t);
+escriureln(t & f & t);
+escriureln(f & t & t);
+
+escriureln(f | f | t);
+escriureln(t | f | f);
+
+x = 10;
+escriureln(x > 5 & x < 20);
+escriureln(x > 5 | x < 3);
+escriureln(x < 5 | x > 3);
+
+fprograma
+
+funcio safe_div(enter a, enter b) retorna enter
+    retorna a \ b;
+ffuncio
+
+funcio always_true() retorna boolea
+    retorna cert;
+ffuncio
+
+funcio always_false() retorna boolea
+    retorna fals;
+ffuncio

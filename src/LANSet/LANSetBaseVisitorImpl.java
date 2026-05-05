@@ -1261,12 +1261,22 @@ public class LANSetBaseVisitorImpl extends LANSetBaseVisitor<ReturnStruct>{
                 errorSemantic = true;
                 Companion.operatorTypeMismatchError(t2.typ, operator.text, operator.line, C_TYPE.BOOL_TYPE);
             }
-            else{ //no error
-                //TODO implement short-circuit?
-                rs.code.addAll(rsT2.code);
+            else{ //no error, short-circuit evaluation
+                // DUP; IFEQ/IFNE skip; POP; [right]; GOTO end; skip/end:
+                long rightSize = rsT2.code.size();
+                long jump1 = 3L + 1L + rightSize + 3L; // to skip_label
+                long jump2 = 3L;                        // to end_label
 
-                if(operator.tk_type == TK_AND) rs.code.add(program.IAND);
-                else rs.code.add(program.IOR);
+                rs.code.add(program.DUP);
+                rs.code.add(operator.tk_type == TK_AND ? program.IFEQ : program.IFNE);
+                rs.code.add(program.nByte(jump1, 2));
+                rs.code.add(program.nByte(jump1, 1));
+                rs.code.add(program.POP);
+                rs.code.addAll(rsT2.code);
+                rs.code.add(program.GOTO);
+                rs.code.add(program.nByte(jump2, 2));
+                rs.code.add(program.nByte(jump2, 1));
+                // skip_label and end_label both land here
             }
         }
 
